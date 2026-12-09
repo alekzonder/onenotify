@@ -321,7 +321,10 @@ func TestSourceTakesAConfigName(t *testing.T) {
 	if cfg.Sources[0].Config != "" || cfg.Sources[1].Config != "shop-2" {
 		t.Errorf("sources = %+v", cfg.Sources)
 	}
-	for _, bad := range []string{`"a/b"`, `"two words"`, `"-x"`, `"` + strings.Repeat("a", 65) + `"`} {
+	// A dot parts the name from the id of an event in the queue, and the ids
+	// of onecheck start with a digit: neither may stand in a name.
+	for _, bad := range []string{`"a/b"`, `"two words"`, `"-x"`, `"` + strings.Repeat("a", 65) + `"`,
+		`"a.b"`, `"20261124T081102Z"`, `"2shop"`} {
 		if _, err := load(t, "sources:\n  - {type: onecheck, path: /b, config: "+bad+"}\n"); err == nil ||
 			!strings.Contains(err.Error(), "sources[0].config") {
 			t.Errorf("config: %s: err = %v", bad, err)

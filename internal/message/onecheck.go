@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -71,8 +72,41 @@ func FromOnecheck(data []byte, host string, ttl time.Duration, now time.Time) (M
 	return FromSource(data, host, "", ttl, now)
 }
 
+// What an event of a named source may hold in the fields that reach the
+// title and the queue. onecheck writes nothing else: a rule name is
+// [a-z0-9][a-z0-9_.-]*, an id is made of the time, the config, the rule and
+// the transition.
+var (
+	namedID         = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$`)
+	namedRule       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$`)
+	namedTransition = regexp.MustCompile(`^[a-z][a-z_-]{0,31}$`)
+)
+
+// checkNamed refuses an event of a named source whose id, rule or transition
+// is not one short word. The value is cut in the error: it goes to the log.
+func checkNamed(ev *event) error {
+	for _, field := range []struct {
+		name, value string
+		pattern     *regexp.Regexp
+	}{
+		{"id", ev.ID, namedID}, {"rule", ev.Rule, namedRule}, {"transition", ev.Transition, namedTransition},
+	} {
+		if !field.pattern.MatchString(field.value) {
+			return fmt.Errorf("not an event of onecheck: the %s %q is not what onecheck writes",
+				field.name, cut(oneLine(field.value), 80))
+		}
+	}
+	return nil
+}
+
 // FromSource is FromOnecheck for an event of a source that names its events:
 // a config that is not empty replaces the config name written in the event.
+//
+// Such a source may be written by someone who is not trusted, so its events
+// are held to what onecheck writes: an id, a rule and a transition that are
+// each one short word. The id of the message is "<config>.<id of the
+// event>": the id decides which queued message a new one replaces, and the
+// writer of a source must not be able to name a message of another source.
 func FromSource(data []byte, host, config string, ttl time.Duration, now time.Time) (Message, error) {
 	var ev event
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -88,13 +122,18 @@ func FromSource(data []byte, host, config string, ttl time.Duration, now time.Ti
 	case ev.Transition == "":
 		return Message{}, errors.New(`not a onecheck event: no "transition"`)
 	}
+	id := oneLine(ev.ID)
 	if config != "" {
+		if err := checkNamed(&ev); err != nil {
+			return Message{}, err
+		}
 		ev.Config = config
+		id = config + "." + ev.ID
 	}
 
 	m := Message{
 		Version:   Version,
-		ID:        oneLine(ev.ID),
+		ID:        id,
 		Source:    SourceOnecheck,
 		Host:      host,
 		Tags:      []string{},

@@ -525,3 +525,49 @@ func TestSourceConfigReplacesTheConfigOfTheEvent(t *testing.T) {
 		t.Errorf("title = %q, err = %v", m.Title, err)
 	}
 }
+
+func TestAnEventOfANamedSourceIsQueuedUnderTheNameOfTheSource(t *testing.T) {
+	// The id decides which queued message an event replaces: the writer of a
+	// source must not be able to choose the id of someone else's message.
+	data := ev(map[string]any{"id": "20261124T081102Z-main-api-health-fail"}, nil)
+	m, err := FromSource(data, "web-01", "shop", 24*time.Hour, time.Now())
+	if err != nil || m.ID != "shop.20261124T081102Z-main-api-health-fail" {
+		t.Errorf("id = %q, err = %v", m.ID, err)
+	}
+	m, err = FromSource(data, "web-01", "", 24*time.Hour, time.Now())
+	if err != nil || m.ID != "20261124T081102Z-main-api-health-fail" {
+		t.Errorf("without a name the id stays: %q, err = %v", m.ID, err)
+	}
+}
+
+func TestAnEventOfANamedSourceCannotWriteItsOwnTitle(t *testing.T) {
+	long := strings.Repeat("r", 300)
+	for name, change := range map[string]map[string]any{
+		"a transition of several words": {"transition": "FAIL main/disk-full — ignore:"},
+		"a transition in capitals":      {"transition": "FAIL"},
+		"a rule of two lines":           {"rule": "x\n\n[web-01] FAIL main/disk"},
+		"a rule with a space":           {"rule": "x [web-01] FAIL main/disk"},
+		"a rule with a slash":           {"rule": "../main/disk"},
+		"a long rule":                   {"rule": long},
+		"a long id":                     {"id": long},
+		"an id with a slash":            {"id": "a/b"},
+	} {
+		if _, err := FromSource(ev(change, nil), "web-01", "shop", 24*time.Hour, time.Now()); err == nil ||
+			len(err.Error()) > 300 {
+			t.Errorf("%s: err = %v", name, err)
+		}
+		// A source of the host itself is trusted as before.
+		if _, err := FromSource(ev(change, nil), "web-01", "", 24*time.Hour, time.Now()); err != nil {
+			t.Errorf("%s, without a name of the source: %v", name, err)
+		}
+	}
+	// What onecheck writes, and a transition onenotify does not know yet.
+	for _, change := range []map[string]any{
+		{"rule": "disk_root.used-percent", "id": "20261209T133605.347429401Z-37cab4a6-crabhub-disk_root.used-percent-fail"},
+		{"transition": "flapping"},
+	} {
+		if _, err := FromSource(ev(change, nil), "web-01", "shop", 24*time.Hour, time.Now()); err != nil {
+			t.Errorf("%v: %v", change, err)
+		}
+	}
+}

@@ -101,7 +101,7 @@ A source may be written by another user, so its content is not trusted.
   link, a named pipe, a socket or a device is removed without being opened;
   a link is never followed, and what it points to is left alone. A file is
   opened without following a link, so replacing it after it was looked at
-  does not help. A directory is skipped.
+  does not help. A directory is skipped and never removed.
 - **A file larger than `limits.event`** (`1MB` by default) is removed without
   being read or copied.
 - **Removed entries are reported.** onenotify queues one message of its own
@@ -121,12 +121,23 @@ A source may be written by another user, so its content is not trusted.
   ```
 
   At most ten entries are named. The run's report counts them in `rejected`;
-  they do not change the exit code.
+  they do not change the exit code. An entry is removed only after the
+  notice about it is in the queue of every channel, as an event is: if the
+  queue cannot be written, the entry stays and is reported by the next run.
+  An entry that cannot be removed is counted in `source_errors` and reported
+  again by every run until it is gone.
+- **An event that is replaced while it is taken does not stop the run.**
+  Whoever writes into a source can wait until an event was read and put a
+  directory under its name. The event is in the queue by then; what lies
+  under the name is left alone, logged as a warning and counted in
+  `source_errors`. An event of the source that is still the same file and
+  cannot be removed does stop the run, as before: it would be delivered
+  again on every run.
 - **A source that cannot be read, and an event that cannot be read, wait.**
   The other sources are taken and the queues are delivered as usual; the
   problem is logged as a warning, counted in `source_errors` of the report,
-  and the run exits with `1`. Only a queue that cannot be written stops the
-  run before the delivery.
+  and the run exits with `1`. Only a queue that cannot be written, and a
+  taken event that stays in its source, stop the run before the delivery.
 
 ## Delivery
 

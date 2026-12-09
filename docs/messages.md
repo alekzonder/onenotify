@@ -356,7 +356,9 @@ accepts.
 - **A source that names its events** (`config` of the
   [source](/configuration#a-source-another-user-writes-into)) replaces the
   config name of the event: the title is `[web-01] FAIL shop/api-health`
-  whatever the event says.
+  whatever the event says. The id of the message is `shop.<id of the event>`,
+  and an event whose id, rule or transition is not one short word is moved
+  to the failed store as unreadable.
 - **An entry that is not an event file** (a link, a pipe, a file larger than
   `limits.event`) gives no notification of its own; onenotify reports such
   entries in a message of its own, see

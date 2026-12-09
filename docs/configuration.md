@@ -153,11 +153,25 @@ sources:
 
 | Key | Description |
 |---|---|
-| `config` | the config name every event of this source is shown under, whatever the event itself says: `[web-01] FAIL shop/<rule>`. Letters, digits, `.`, `_` and `-`, at most 64, starting with a letter or a digit. Without the key the event's own `config` is used |
+| `config` | the config name every event of this source is shown under, whatever the event itself says: `[web-01] FAIL shop/<rule>`. Letters, digits, `_` and `-`, at most 64, starting with a letter. Without the key the event's own `config` is used |
 
 With `config`, the writer of the source cannot pass an event off as one of
 another config (`main/...`). The host name in the title always comes from
 onenotify's own config.
+
+An event of such a source is held to what onecheck writes: its `id`, `rule`
+and `transition` are each one short word (an id and a rule of letters,
+digits, `.`, `_` and `-`; a transition of lower-case letters). An event with
+anything else there is moved to the failed store as unreadable, so the
+writer cannot put words of its own into the title.
+
+The id of its message in the queue is `<config>.<id of the event>`. The id
+decides which waiting message a new one replaces, and a name starts with a
+letter while the ids of onecheck and of `onenotify send` start with a digit:
+an event of a named source can never take the place of a message of the
+host or of another source. A channel serves its queue in the order of the
+file names, so in one run the messages of a named source go out after those
+that start with a time; among themselves they keep the order of their events.
 
 Whatever lies in a source, onenotify reads nothing but regular files of at
 most `limits.event`, and one bad entry never holds up the rest, see
@@ -168,7 +182,7 @@ many valid events. They all go to the channels, and a channel serves its
 queue in order, so they delay the messages behind them.
 
 Every directory above a source that another user writes into must belong to
-the user onenotify runs as. Otherwise the source itself could be replaced by
+the user onenotify runs as and be writable by nobody else. Otherwise the source itself could be replaced by
 a link to another directory, and onenotify would take, and delete, the
 `.json` files there.
 

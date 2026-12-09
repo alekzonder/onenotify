@@ -102,8 +102,11 @@ func decodeStrict(data []byte, out any) error {
 }
 
 // sourceConfig is what a source may name its events: it stands in the title
-// of every notification.
-var sourceConfig = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+// of every notification and, followed by a dot, in front of the id of every
+// message of the source. So it has no dot, and it starts with a letter: an
+// id onecheck or "onenotify send" makes starts with a digit, and a message
+// of a named source can never take the place of one of theirs in a queue.
+var sourceConfig = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
 
 var inType = regexp.MustCompile(`field (\S+) not found in type [^\n]*`)
 
@@ -164,7 +167,7 @@ func (c *Config) validate() error {
 			return fmt.Errorf("sources[%d].path is required", i)
 		}
 		if s.Config != "" && !sourceConfig.MatchString(s.Config) {
-			return fmt.Errorf("sources[%d].config: %q is not a config name (letters, digits, '.', '_' and '-', at most 64, starting with a letter or a digit)", i, s.Config)
+			return fmt.Errorf("sources[%d].config: %q is not a name for a source (letters, digits, '_' and '-', at most 64, starting with a letter)", i, s.Config)
 		}
 	}
 	return nil
