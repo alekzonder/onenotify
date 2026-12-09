@@ -353,6 +353,14 @@ accepts.
   the year 9999) is moved to `<paths.failed>/_unreadable/` with a warning
   and removed from the source, see
   [Queue and delivery](/queue-and-delivery#intake).
+- **A source that names its events** (`config` of the
+  [source](/configuration#a-source-another-user-writes-into)) replaces the
+  config name of the event: the title is `[web-01] FAIL shop/api-health`
+  whatever the event says.
+- **An entry that is not an event file** (a link, a pipe, a file larger than
+  `limits.event`) gives no notification of its own; onenotify reports such
+  entries in a message of its own, see
+  [Queue and delivery](/queue-and-delivery#what-is-not-read).
 
 ## What a notification can reveal
 

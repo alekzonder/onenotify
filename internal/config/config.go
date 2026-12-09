@@ -91,6 +91,7 @@ func defaultConfig() *Config {
 	c.Log.Rotate = Rotate{MaxSize: 10 << 20, Keep: 5, MaxAge: Duration(30 * 24 * time.Hour), Compress: true}
 	c.Queue = Queue{TTL: Duration(24 * time.Hour), FailedTTL: Duration(7 * 24 * time.Hour)}
 	c.Limits.Text = 64 << 10
+	c.Limits.Event = 1 << 20
 	c.Run.Parallel = 4
 	c.Defaults.Timeout = Duration(30 * time.Second)
 	c.Modules.Repos = []string{"alekzonder/onenotify"}

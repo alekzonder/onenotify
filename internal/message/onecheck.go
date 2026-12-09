@@ -68,6 +68,12 @@ type event struct {
 // failed. An event marked "redacted"
 // gives only module, tags and times.
 func FromOnecheck(data []byte, host string, ttl time.Duration, now time.Time) (Message, error) {
+	return FromSource(data, host, "", ttl, now)
+}
+
+// FromSource is FromOnecheck for an event of a source that names its events:
+// a config that is not empty replaces the config name written in the event.
+func FromSource(data []byte, host, config string, ttl time.Duration, now time.Time) (Message, error) {
 	var ev event
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber() // keep numbers in params as they were written
@@ -81,6 +87,9 @@ func FromOnecheck(data []byte, host string, ttl time.Duration, now time.Time) (M
 		return Message{}, errors.New(`not a onecheck event: no "rule"`)
 	case ev.Transition == "":
 		return Message{}, errors.New(`not a onecheck event: no "transition"`)
+	}
+	if config != "" {
+		ev.Config = config
 	}
 
 	m := Message{

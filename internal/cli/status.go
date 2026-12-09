@@ -48,8 +48,11 @@ type channelStatus struct {
 
 // sourceStatus is one source in the output of "onenotify status".
 type sourceStatus struct {
-	Type    string `json:"type"`
-	Path    string `json:"path"`
+	Type string `json:"type"`
+	Path string `json:"path"`
+	// Config is the name the events of the source are shown under, when
+	// the source sets one.
+	Config  string `json:"config,omitempty"`
 	Exists  bool   `json:"exists"`
 	Waiting int    `json:"waiting"`
 }
@@ -129,7 +132,7 @@ func gatherStatus(cfg *config.Config) (*statusReport, error) {
 	sort.Slice(report.Channels, func(i, j int) bool { return report.Channels[i].Name < report.Channels[j].Name })
 
 	for _, src := range cfg.Sources {
-		s := sourceStatus{Type: src.Type, Path: src.Path}
+		s := sourceStatus{Type: src.Type, Path: src.Path, Config: src.Config}
 		if _, err := os.Stat(src.Path); err == nil {
 			s.Exists = true
 			files, err := deliver.SourceFiles(src.Path)
@@ -199,6 +202,9 @@ func (a *app) printStatus(r *statusReport) {
 		note := fmt.Sprintf("%d waiting", s.Waiting)
 		if !s.Exists {
 			note = "(missing)"
+		}
+		if s.Config != "" {
+			note += "  (as " + s.Config + ")"
 		}
 		fmt.Fprintf(a.stdout, "  %s  %s  %s\n", s.Type, s.Path, note)
 	}

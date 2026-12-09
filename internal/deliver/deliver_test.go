@@ -41,6 +41,10 @@ type env struct {
 	dir string
 	now time.Time
 	log bytes.Buffer
+	// sources replaces the one source "events": the YAML lines of the list.
+	sources string
+	// extra is more top-level YAML of the config.
+	extra string
 }
 
 func newEnv(t *testing.T) *env {
@@ -68,8 +72,12 @@ func (e *env) channel(name string, extra ...string) string {
 
 func (e *env) load(channels ...string) *config.Config {
 	e.t.Helper()
-	content := fmt.Sprintf("host: web-01\npaths: {modules: %s, spool: spool, failed: failed}\nlog: {dir: log}\n"+
-		"sources:\n  - {type: onecheck, path: events}\nchannels:\n%s", modDir, strings.Join(channels, ""))
+	sources := "  - {type: onecheck, path: events}\n"
+	if e.sources != "" {
+		sources = e.sources
+	}
+	content := fmt.Sprintf("host: web-01\npaths: {modules: %s, spool: spool, failed: failed}\nlog: {dir: log}\n%s"+
+		"sources:\n%schannels:\n%s", modDir, e.extra, sources, strings.Join(channels, ""))
 	if len(channels) == 0 {
 		content = strings.TrimSuffix(content, "channels:\n")
 	}

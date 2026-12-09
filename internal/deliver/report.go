@@ -28,6 +28,13 @@ type Record struct {
 type Report struct {
 	// Ingested is the number of events taken from the sources.
 	Ingested int `json:"ingested"`
+	// Rejected is the number of entries removed from the sources without
+	// being read: links, pipes and other things that are not regular
+	// files, and files larger than limits.event.
+	Rejected int `json:"rejected"`
+	// SourceErrors counts the sources, and the entries in them, that could
+	// not be read; they were left as they are.
+	SourceErrors int `json:"source_errors"`
 	// Records are ordered by channel name, then by message.
 	Records []Record `json:"records"`
 	Sent    int      `json:"sent"`

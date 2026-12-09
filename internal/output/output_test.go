@@ -106,3 +106,27 @@ func TestRecordWithoutAModule(t *testing.T) {
 		t.Errorf("out=%q err=%v", buf.String(), err)
 	}
 }
+
+func TestSourceTroubleIsShownAndLeavesTheRunPending(t *testing.T) {
+	var buf bytes.Buffer
+	r := &deliver.Report{Records: []deliver.Record{}, Rejected: 3, SourceErrors: 1}
+	if err := Write(&buf, "text", r); err != nil {
+		t.Fatal(err)
+	}
+	want := "sources: 3 entries rejected, 1 could not be read\n0 messages\n"
+	if buf.String() != want {
+		t.Errorf("got %q, want %q", buf.String(), want)
+	}
+	if ExitCode(r) != ExitPending {
+		t.Error("a source that could not be read must leave the run pending")
+	}
+	// Rejected entries were dealt with: removed and reported in a notice.
+	if ExitCode(&deliver.Report{Rejected: 2}) != ExitOK {
+		t.Error("rejected entries alone must not make the exit code 1")
+	}
+	buf.Reset()
+	_ = Write(&buf, "text", &deliver.Report{Records: []deliver.Record{}, Rejected: 1})
+	if buf.String() != "sources: 1 entry rejected\n0 messages\n" {
+		t.Errorf("got %q", buf.String())
+	}
+}

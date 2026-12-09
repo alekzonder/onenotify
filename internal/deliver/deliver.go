@@ -58,8 +58,8 @@ func Run(ctx context.Context, cfg *config.Config, q *queue.Queue, opt Options) (
 	r := &run{ctx: ctx, cfg: cfg, q: q, opt: opt, log: opt.Log, now: now, mods: map[string]*loaded{}}
 	report := &Report{Records: []Record{}}
 
-	taken, err := intake(cfg, q, now().UTC(), r.log)
-	report.Ingested = taken
+	in, err := intake(cfg, q, now().UTC(), r.log)
+	report.Ingested, report.Rejected, report.SourceErrors = in.taken, in.rejected, in.unread
 	if err != nil {
 		// Do not deliver: see intake.
 		return report, err

@@ -504,3 +504,24 @@ func TestDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceConfigReplacesTheConfigOfTheEvent(t *testing.T) {
+	data := ev(map[string]any{"config": "main"}, nil)
+	m, err := FromSource(data, "web-01", "shop", 24*time.Hour, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Title != "[web-01] FAIL shop/api-health" {
+		t.Errorf("title = %q", m.Title)
+	}
+	// An event without a config gets the name of the source too.
+	m, err = FromSource(ev(map[string]any{"config": drop}, nil), "web-01", "shop", 24*time.Hour, time.Now())
+	if err != nil || m.Title != "[web-01] FAIL shop/api-health" {
+		t.Errorf("title = %q, err = %v", m.Title, err)
+	}
+	// Without a name of the source the event keeps its own.
+	m, err = FromSource(data, "web-01", "", 24*time.Hour, time.Now())
+	if err != nil || m.Title != "[web-01] FAIL main/api-health" {
+		t.Errorf("title = %q, err = %v", m.Title, err)
+	}
+}

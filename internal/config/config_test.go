@@ -315,3 +315,28 @@ func TestUnknownKeyErrorDoesNotShowGoTypes(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestSourceTakesAConfigName(t *testing.T) {
+	cfg := mustLoad(t, "sources:\n  - {type: onecheck, path: /a}\n  - {type: onecheck, path: /b, config: shop-2}\n")
+	if cfg.Sources[0].Config != "" || cfg.Sources[1].Config != "shop-2" {
+		t.Errorf("sources = %+v", cfg.Sources)
+	}
+	for _, bad := range []string{`"a/b"`, `"two words"`, `"-x"`, `"` + strings.Repeat("a", 65) + `"`} {
+		if _, err := load(t, "sources:\n  - {type: onecheck, path: /b, config: "+bad+"}\n"); err == nil ||
+			!strings.Contains(err.Error(), "sources[0].config") {
+			t.Errorf("config: %s: err = %v", bad, err)
+		}
+	}
+}
+
+func TestEventSizeLimit(t *testing.T) {
+	if cfg := mustLoad(t, ""); cfg.Limits.Event != 1<<20 {
+		t.Errorf("default limits.event = %d", cfg.Limits.Event)
+	}
+	if cfg := mustLoad(t, "limits: {event: 2KB}\n"); cfg.Limits.Event != 2<<10 {
+		t.Errorf("limits.event = %d", cfg.Limits.Event)
+	}
+	if _, err := load(t, "limits: {event: 0}\n"); err == nil || !strings.Contains(err.Error(), "limits.event") {
+		t.Errorf("err = %v", err)
+	}
+}

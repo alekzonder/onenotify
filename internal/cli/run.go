@@ -27,7 +27,9 @@ A run does two things, in this order:
 
   1. Intake. Every event waiting in a source (the onecheck event queue) is
      turned into a message and written into the queue of every enabled
-     channel; then the event is removed from the source.
+     channel; then the event is removed from the source. Only regular files
+     of at most limits.event are read: a link, a pipe or a larger file is
+     removed unread and reported in a message of onenotify's own.
   2. Delivery. Channels are served in parallel; within a channel messages go
      out one by one, oldest first, through the channel's module.
 

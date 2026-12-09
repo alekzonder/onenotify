@@ -17,9 +17,10 @@ const (
 	ExitPending = 1 // something is still waiting or will never be delivered
 )
 
-// ExitCode is 0 when the run left nothing undelivered.
+// ExitCode is 0 when the run left nothing undelivered and could read every
+// source. Rejected entries do not count: they were removed and reported.
 func ExitCode(r *deliver.Report) int {
-	if r.Waiting > 0 || r.Failed > 0 {
+	if r.Waiting > 0 || r.Failed > 0 || r.SourceErrors > 0 {
 		return ExitPending
 	}
 	return ExitOK
@@ -75,8 +76,32 @@ func Write(w io.Writer, format string, r *deliver.Report) error {
 	if len(r.Records) > 0 {
 		fmt.Fprintln(w)
 	}
+	if line := sourcesLine(r); line != "" {
+		if _, err := fmt.Fprintln(w, line); err != nil {
+			return err
+		}
+	}
 	_, err := fmt.Fprintln(w, Summary(r))
 	return err
+}
+
+// sourcesLine says what was wrong with the sources; empty when nothing was.
+func sourcesLine(r *deliver.Report) string {
+	var parts []string
+	if r.Rejected > 0 {
+		noun := "entries"
+		if r.Rejected == 1 {
+			noun = "entry"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s rejected", r.Rejected, noun))
+	}
+	if r.SourceErrors > 0 {
+		parts = append(parts, fmt.Sprintf("%d could not be read", r.SourceErrors))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "sources: " + strings.Join(parts, ", ")
 }
 
 // printable keeps text that came from outside (an event, a provider's

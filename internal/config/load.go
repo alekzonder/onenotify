@@ -101,6 +101,10 @@ func decodeStrict(data []byte, out any) error {
 	return nil
 }
 
+// sourceConfig is what a source may name its events: it stands in the title
+// of every notification.
+var sourceConfig = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
 var inType = regexp.MustCompile(`field (\S+) not found in type [^\n]*`)
 
 // hostname is replaced in tests.
@@ -146,6 +150,8 @@ func (c *Config) validate() error {
 		return errors.New("queue.failed_ttl must be positive")
 	case c.Limits.Text < 1:
 		return errors.New("limits.text must be positive")
+	case c.Limits.Event < 1:
+		return errors.New("limits.event must be positive")
 	}
 	if within(c.Paths.Spool, c.Paths.Failed) || within(c.Paths.Failed, c.Paths.Spool) {
 		return errors.New("paths.spool and paths.failed must be different directories, neither inside the other")
@@ -156,6 +162,9 @@ func (c *Config) validate() error {
 		}
 		if s.Path == "" {
 			return fmt.Errorf("sources[%d].path is required", i)
+		}
+		if s.Config != "" && !sourceConfig.MatchString(s.Config) {
+			return fmt.Errorf("sources[%d].config: %q is not a config name (letters, digits, '.', '_' and '-', at most 64, starting with a letter or a digit)", i, s.Config)
 		}
 	}
 	return nil

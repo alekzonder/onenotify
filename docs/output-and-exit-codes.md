@@ -20,7 +20,7 @@ What is waiting between runs is shown by
 | Code | Meaning |
 |---|---|
 | `0` | everything in the queues that were served was delivered, or there was nothing to do |
-| `1` | at least one message is still waiting, or was moved to the failed store in this run |
+| `1` | at least one message is still waiting, or was moved to the failed store in this run; or a source, or an event in it, could not be read and waits |
 | `2` | onenotify could not do its job: no or invalid config, unknown flag or channel, another run in progress, its own files could not be written, the run was interrupted (SIGINT, SIGTERM) |
 
 `1` is not a failure of onenotify: the messages are safe in their queues and
@@ -72,6 +72,15 @@ One line per message that something happened to: outcome, channel, message
 id, module and how long the module took. Lines are ordered by channel name,
 then by message. Under a message that was not sent, the reason.
 
+When a source held something that is not an event file, or could not be
+read, one more line stands before the summary:
+
+```
+sources: 2 entries rejected, 1 could not be read
+```
+
+See [Queue and delivery](/queue-and-delivery#what-is-not-read).
+
 | Outcome | Meaning |
 |---|---|
 | `SENT` | the provider accepted the message; it left the queue |
@@ -107,6 +116,8 @@ what a provider answered cannot break the lines.
 ```json
 {
   "ingested": 2,
+  "rejected": 0,
+  "source_errors": 0,
   "records": [
     {
       "channel": "admin-mail",
@@ -154,6 +165,8 @@ what a provider answered cannot break the lines.
 | Key | Description |
 |---|---|
 | `ingested` | events taken from the sources in this run |
+| `rejected` | entries removed from the sources without being read: not regular files, or larger than `limits.event` |
+| `source_errors` | sources, and events in them, that could not be read and were left; more than `0` makes the exit code `1` |
 | `records` | one entry per line of the text output, in the same order; an empty array when nothing happened |
 | `records[].channel` | channel name |
 | `records[].module` | the channel's module; empty for a queue whose channel is no longer in the config |

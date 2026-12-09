@@ -93,6 +93,41 @@ What follows from that order:
 - `--channel` does not limit the intake: new events are queued for every
   enabled channel even when only some are being delivered.
 
+### What is not read
+
+A source may be written by another user, so its content is not trusted.
+
+- **Only regular files are read.** An entry named `*.json` that is a symbolic
+  link, a named pipe, a socket or a device is removed without being opened;
+  a link is never followed, and what it points to is left alone. A file is
+  opened without following a link, so replacing it after it was looked at
+  does not help. A directory is skipped.
+- **A file larger than `limits.event`** (`1MB` by default) is removed without
+  being read or copied.
+- **Removed entries are reported.** onenotify queues one message of its own
+  per run and source for every enabled channel, level `warning`:
+
+  ```
+  [web-01] onenotify: 2 entries rejected in a source
+
+  source: /var/lib/product-checks/shop/events
+  config: shop
+  rejected: 2
+  - a.json: a symbolic link
+  - 20261124T081102Z-big.json: 2097152 bytes, the limit is 1048576 (limits.event)
+
+  They were removed without being read. Only onecheck writes into a source:
+  anything else there means its writer is broken or someone else writes into it.
+  ```
+
+  At most ten entries are named. The run's report counts them in `rejected`;
+  they do not change the exit code.
+- **A source that cannot be read, and an event that cannot be read, wait.**
+  The other sources are taken and the queues are delivered as usual; the
+  problem is logged as a warning, counted in `source_errors` of the report,
+  and the run exits with `1`. Only a queue that cannot be written stops the
+  run before the delivery.
+
 ## Delivery
 
 Channels are served in parallel, `run.parallel` (default `4`) at a time.
@@ -336,7 +371,9 @@ sources:
 
 Below the table: the number of files in the failed store (unreadable source
 files included), and for each source the number of events waiting to be
-taken, or `(missing)` when the directory does not exist yet.
+taken, or `(missing)` when the directory does not exist yet. A source that
+names its events shows the name: `3 waiting  (as shop)`; in JSON it is the
+key `config` of the source.
 
 `onenotify status --json` prints the same for scripts:
 

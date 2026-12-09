@@ -64,7 +64,12 @@ Rules for anyone (human or AI agent) changing this repository.
   after its message was written, durably, into the queue of every enabled
   channel; a queue file is removed only after its module reported delivery,
   or after it was copied to the failed store. Delivery starts only after
-  intake finished without an error.
+  intake finished without an error of the queue.
+- A source is not trusted: another user may write into it. Intake reads
+  nothing but regular files of at most `limits.event`, never follows a link
+  and never waits on a pipe; what it will not read it removes and reports in
+  a notice of its own. A source or an entry that cannot be read is logged,
+  left and counted, and never stops the other sources or the delivery.
 - Queue and failed files are written through `fsutil.WriteFileDurable`
   (temp file, fsync, rename, fsync of the directory).
 - Channel params are secrets. They are never logged, printed, or written to

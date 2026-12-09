@@ -649,3 +649,66 @@ func TestSendRefusesASpoolOfAnotherConfig(t *testing.T) {
 		t.Errorf("code=%d err=%q queued=%d", code, errOut, e.queued("a"))
 	}
 }
+
+// sourceNamed rewrites the one source of the config to name its events.
+func (e *testEnv) sourceNamed(name string) {
+	e.t.Helper()
+	data, err := os.ReadFile(e.cfg)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := strings.Replace(string(data), "{type: onecheck, path: events}", "{type: onecheck, path: events, config: "+name+"}", 1)
+	if err := os.WriteFile(e.cfg, []byte(out), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestStatusShowsTheNameOfASource(t *testing.T) {
+	e := setup(t, "", chanA)
+	e.sourceNamed("shop")
+	e.event(1)
+	code, out, _ := execute("status", "-c", e.cfg)
+	if code != 0 || !strings.Contains(out, "  onecheck  "+filepath.Join(e.dir, "events")+"  1 waiting  (as shop)\n") {
+		t.Errorf("code=%d out=%q", code, out)
+	}
+	_, out, _ = execute("status", "-c", e.cfg, "--json")
+	var got statusReport
+	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Sources) != 1 || got.Sources[0].Config != "shop" {
+		t.Errorf("json: %v %q", err, out)
+	}
+}
+
+func TestRunWithALinkInTheSourceDeliversAndSaysSo(t *testing.T) {
+	e := setup(t, "", chanA)
+	e.sourceNamed("shop")
+	if err := os.Symlink("/etc/hostname", filepath.Join(e.dir, "events", "x.json")); err != nil {
+		t.Fatal(err)
+	}
+	id := e.event(1)
+	code, out, _ := execute("-c", e.cfg)
+	if code != 0 || !strings.Contains(out, "sources: 1 entry rejected\n2 messages: 2 sent, 0 waiting, 0 failed\n") {
+		t.Errorf("code=%d out=%q", code, out)
+	}
+	got := e.received("a")
+	if len(got) != 2 {
+		t.Fatalf("a received %d messages", len(got))
+	}
+	titles := got[0].Message.Title + " | " + got[1].Message.Title
+	if !strings.Contains(titles, "[web-01] FAIL shop/rule1") || !strings.Contains(titles, "[web-01] onenotify: 1 entry rejected in a source") {
+		t.Errorf("titles = %s (event %s)", titles, id)
+	}
+}
+
+func TestRunWithAnUnreadableSourceExitsWithOne(t *testing.T) {
+	e := setup(t, "", chanA)
+	if err := os.Remove(filepath.Join(e.dir, "events")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.dir, "events"), []byte("x"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := execute("-c", e.cfg)
+	if code != 1 || !strings.Contains(out, "sources: 1 could not be read\n0 messages\n") {
+		t.Errorf("code=%d out=%q", code, out)
+	}
+}

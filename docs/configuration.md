@@ -32,6 +32,7 @@ paths:
 sources:                      # where events are taken from
   - type: onecheck            # the only type
     path: /var/lib/onecheck/events
+    # config: shop            # optional: show every event of this source under this config name
 
 include:                      # more channel files (globs)
   - conf.d/*.yaml
@@ -42,6 +43,7 @@ queue:
 
 limits:
   text: 64KB                  # a longer text given to "onenotify send" is cut
+  event: 1MB                  # a larger file in a source is removed without being read
 
 run:
   parallel: 4                 # channels served at the same time
@@ -130,9 +132,45 @@ A source directory that does not exist yet is not an error: onecheck creates
 its event queue on its first run. `onenotify validate` prints a warning.
 
 onenotify deletes each event it has taken, so it must run as the owner of the
-directory, see [Getting started](/getting-started#run-it-as-the-user-that-runs-onecheck).
+directory or as root, see [Getting started](/getting-started#run-it-as-the-user-that-runs-onecheck).
 Two onenotify instances must not read the same source: each event would go to
 whichever took it first.
+
+### A source another user writes into
+
+A source may belong to someone else: a onecheck of another user, or of a
+container, whose directory a onenotify run by root reads. Such a source is
+listed like any other, with one more key:
+
+```yaml
+sources:
+  - type: onecheck
+    path: /var/lib/onecheck/events
+  - type: onecheck
+    path: /var/lib/product-checks/shop/events
+    config: shop
+```
+
+| Key | Description |
+|---|---|
+| `config` | the config name every event of this source is shown under, whatever the event itself says: `[web-01] FAIL shop/<rule>`. Letters, digits, `.`, `_` and `-`, at most 64, starting with a letter or a digit. Without the key the event's own `config` is used |
+
+With `config`, the writer of the source cannot pass an event off as one of
+another config (`main/...`). The host name in the title always comes from
+onenotify's own config.
+
+Whatever lies in a source, onenotify reads nothing but regular files of at
+most `limits.event`, and one bad entry never holds up the rest, see
+[Queue and delivery](/queue-and-delivery#what-is-not-read).
+
+What onenotify does not protect against: the writer of a source can write
+many valid events. They all go to the channels, and a channel serves its
+queue in order, so they delay the messages behind them.
+
+Every directory above a source that another user writes into must belong to
+the user onenotify runs as. Otherwise the source itself could be replaced by
+a link to another directory, and onenotify would take, and delete, the
+`.json` files there.
 
 ## `channels`
 

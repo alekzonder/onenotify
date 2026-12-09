@@ -64,6 +64,10 @@ const SourceOnecheck = "onecheck"
 type Source struct {
 	Type string `yaml:"type"`
 	Path string `yaml:"path"`
+	// Config, when set, is the config name every event of this source is
+	// shown under, whatever the event itself says: a source written by
+	// someone else cannot pass its events off as another config's.
+	Config string `yaml:"config"`
 }
 
 // Queue configures how long messages are kept.
@@ -77,6 +81,8 @@ type Queue struct {
 // Limits bounds what a single message may hold.
 type Limits struct {
 	Text Size `yaml:"text"`
+	// Event is the largest file taken from a source as an event.
+	Event Size `yaml:"event"`
 }
 
 // Run configures how channels are served.
