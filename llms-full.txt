@@ -148,6 +148,7 @@ paths:
 sources:                      # where events are taken from
   - type: onecheck            # the only type
     path: /var/lib/onecheck/events
+    # config: shop            # optional: show every event of this source under this config name
 
 include:                      # more channel files (globs)
   - conf.d/*.yaml
@@ -158,6 +159,7 @@ queue:
 
 limits:
   text: 64KB                  # a longer text given to "onenotify send" is cut
+  event: 1MB                  # a larger file in a source is removed without being read
 
 run:
   parallel: 4                 # channels served at the same time
@@ -246,9 +248,59 @@ A source directory that does not exist yet is not an error: onecheck creates
 its event queue on its first run. `onenotify validate` prints a warning.
 
 onenotify deletes each event it has taken, so it must run as the owner of the
-directory, see [Getting started](/getting-started#run-it-as-the-user-that-runs-onecheck).
+directory or as root, see [Getting started](/getting-started#run-it-as-the-user-that-runs-onecheck).
 Two onenotify instances must not read the same source: each event would go to
 whichever took it first.
+
+### A source another user writes into
+
+A source may belong to someone else: a onecheck of another user, or of a
+container, whose directory a onenotify run by root reads. Such a source is
+listed like any other, with one more key:
+
+```yaml
+sources:
+  - type: onecheck
+    path: /var/lib/onecheck/events
+  - type: onecheck
+    path: /var/lib/product-checks/shop/events
+    config: shop
+```
+
+| Key | Description |
+|---|---|
+| `config` | the config name every event of this source is shown under, whatever the event itself says: `[web-01] FAIL shop/<rule>`. Letters, digits, `_` and `-`, at most 64, starting with a letter. Without the key the event's own `config` is used |
+
+With `config`, the writer of the source cannot pass an event off as one of
+another config (`main/...`). The host name in the title always comes from
+onenotify's own config.
+
+An event of such a source is held to what onecheck writes: its `id`, `rule`
+and `transition` are each one short word (an id and a rule of letters,
+digits, `.`, `_` and `-`; a transition of lower-case letters). An event with
+anything else there is moved to the failed store as unreadable, so the
+writer cannot put words of its own into the title.
+
+The id of its message in the queue is `<config>.<id of the event>`. The id
+decides which waiting message a new one replaces, and a name starts with a
+letter while the ids of onecheck and of `onenotify send` start with a digit:
+an event of a named source can never take the place of a message of the
+host or of another source. A channel serves its queue in the order of the
+file names, so in one run the messages of a named source go out after those
+that start with a time; among themselves they keep the order of their events.
+
+Whatever lies in a source, onenotify reads nothing but regular files of at
+most `limits.event`, and one bad entry never holds up the rest, see
+[Queue and delivery](/queue-and-delivery#what-is-not-read).
+
+What onenotify does not protect against: the writer of a source can write
+many valid events. They all go to the channels, and a channel serves its
+queue in order, so they delay the messages behind them.
+
+Every directory above a source that another user writes into must belong to
+the user onenotify runs as and be writable by nobody else. Otherwise the source itself could be replaced by
+a link to another directory, and onenotify would take, and delete, the
+`.json` files there.
 
 ## `channels`
 
@@ -1589,6 +1641,16 @@ accepts.
   the year 9999) is moved to `<paths.failed>/_unreadable/` with a warning
   and removed from the source, see
   [Queue and delivery](/queue-and-delivery#intake).
+- **A source that names its events** (`config` of the
+  [source](/configuration#a-source-another-user-writes-into)) replaces the
+  config name of the event: the title is `[web-01] FAIL shop/api-health`
+  whatever the event says. The id of the message is `shop.<id of the event>`,
+  and an event whose id, rule or transition is not one short word is moved
+  to the failed store as unreadable.
+- **An entry that is not an event file** (a link, a pipe, a file larger than
+  `limits.event`) gives no notification of its own; onenotify reports such
+  entries in a message of its own, see
+  [Queue and delivery](/queue-and-delivery#what-is-not-read).
 
 ## What a notification can reveal
 
@@ -2749,7 +2811,7 @@ What is waiting between runs is shown by
 | Code | Meaning |
 |---|---|
 | `0` | everything in the queues that were served was delivered, or there was nothing to do |
-| `1` | at least one message is still waiting, or was moved to the failed store in this run |
+| `1` | at least one message is still waiting, or was moved to the failed store in this run; or a source, or an event in it, could not be read and waits |
 | `2` | onenotify could not do its job: no or invalid config, unknown flag or channel, another run in progress, its own files could not be written, the run was interrupted (SIGINT, SIGTERM) |
 
 `1` is not a failure of onenotify: the messages are safe in their queues and
@@ -2801,6 +2863,15 @@ One line per message that something happened to: outcome, channel, message
 id, module and how long the module took. Lines are ordered by channel name,
 then by message. Under a message that was not sent, the reason.
 
+When a source held something that is not an event file, or could not be
+read, one more line stands before the summary:
+
+```
+sources: 2 entries rejected, 1 could not be read
+```
+
+See [Queue and delivery](/queue-and-delivery#what-is-not-read).
+
 | Outcome | Meaning |
 |---|---|
 | `SENT` | the provider accepted the message; it left the queue |
@@ -2836,6 +2907,8 @@ what a provider answered cannot break the lines.
 ```json
 {
   "ingested": 2,
+  "rejected": 0,
+  "source_errors": 0,
   "records": [
     {
       "channel": "admin-mail",
@@ -2883,6 +2956,8 @@ what a provider answered cannot break the lines.
 | Key | Description |
 |---|---|
 | `ingested` | events taken from the sources in this run |
+| `rejected` | entries removed from the sources without being read: not regular files, or larger than `limits.event` |
+| `source_errors` | sources, and events in them, that could not be read and were left; more than `0` makes the exit code `1` |
 | `records` | one entry per line of the text output, in the same order; an empty array when nothing happened |
 | `records[].channel` | channel name |
 | `records[].module` | the channel's module; empty for a queue whose channel is no longer in the config |
@@ -3031,6 +3106,52 @@ What follows from that order:
   removed from the source. The other events are taken as usual.
 - `--channel` does not limit the intake: new events are queued for every
   enabled channel even when only some are being delivered.
+
+### What is not read
+
+A source may be written by another user, so its content is not trusted.
+
+- **Only regular files are read.** An entry named `*.json` that is a symbolic
+  link, a named pipe, a socket or a device is removed without being opened;
+  a link is never followed, and what it points to is left alone. A file is
+  opened without following a link, so replacing it after it was looked at
+  does not help. A directory is skipped and never removed.
+- **A file larger than `limits.event`** (`1MB` by default) is removed without
+  being read or copied.
+- **Removed entries are reported.** onenotify queues one message of its own
+  per run and source for every enabled channel, level `warning`:
+
+  ```
+  [web-01] onenotify: 2 entries rejected in a source
+
+  source: /var/lib/product-checks/shop/events
+  config: shop
+  rejected: 2
+  - a.json: a symbolic link
+  - 20261124T081102Z-big.json: 2097152 bytes, the limit is 1048576 (limits.event)
+
+  They were removed without being read. Only onecheck writes into a source:
+  anything else there means its writer is broken or someone else writes into it.
+  ```
+
+  At most ten entries are named. The run's report counts them in `rejected`;
+  they do not change the exit code. An entry is removed only after the
+  notice about it is in the queue of every channel, as an event is: if the
+  queue cannot be written, the entry stays and is reported by the next run.
+  An entry that cannot be removed is counted in `source_errors` and reported
+  again by every run until it is gone.
+- **An event that is replaced while it is taken does not stop the run.**
+  Whoever writes into a source can wait until an event was read and put a
+  directory under its name. The event is in the queue by then; what lies
+  under the name is left alone, logged as a warning and counted in
+  `source_errors`. An event of the source that is still the same file and
+  cannot be removed does stop the run, as before: it would be delivered
+  again on every run.
+- **A source that cannot be read, and an event that cannot be read, wait.**
+  The other sources are taken and the queues are delivered as usual; the
+  problem is logged as a warning, counted in `source_errors` of the report,
+  and the run exits with `1`. Only a queue that cannot be written, and a
+  taken event that stays in its source, stop the run before the delivery.
 
 ## Delivery
 
@@ -3275,7 +3396,9 @@ sources:
 
 Below the table: the number of files in the failed store (unreadable source
 files included), and for each source the number of events waiting to be
-taken, or `(missing)` when the directory does not exist yet.
+taken, or `(missing)` when the directory does not exist yet. A source that
+names its events shows the name: `3 waiting  (as shop)`; in JSON it is the
+key `config` of the source.
 
 `onenotify status --json` prints the same for scripts:
 
